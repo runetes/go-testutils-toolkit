@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	testutils "github.com/adevinta/go-testutils-toolkit"
+	testutils "github.com/runetes/go-testutils-toolkit"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 )

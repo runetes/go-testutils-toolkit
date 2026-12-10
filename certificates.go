@@ -60,7 +60,7 @@ func NewSelfSignedCertificate(t require.TestingT, fs afero.Fs, destinationFolder
 		SerialNumber: big.NewInt(1),
 		Subject: pkix.Name{
 			CommonName:   hosts[0],
-			Organization: []string{"adevinta-toolkit-integration-tests"},
+			Organization: []string{"runetes-toolkit-integration-tests"},
 		},
 		NotBefore:             time.Now(),
 		NotAfter:              time.Now().Add(time.Hour * 24 * 180),
