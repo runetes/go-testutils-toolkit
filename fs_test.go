@@ -3,7 +3,7 @@ package testutils_test
 import (
 	"testing"
 
-	testutils "github.com/adevinta/go-testutils-toolkit"
+	testutils "github.com/runetes/go-testutils-toolkit"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
