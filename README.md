@@ -22,4 +22,9 @@ func TestICanCreateCertificates(t *testing.T) {
 	assert.Contains(t, names, "tls.crt")
 	assert.Contains(t, names, "tls.key")
 }
-```
+````
+
+## Documentation
+
+<https://go-testutils-toolkit.runetes.dev/>, built from [`site/`](site/) and published by
+[`.github/workflows/pages.yml`](.github/workflows/pages.yml) on a push to `main`.

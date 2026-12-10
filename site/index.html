@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>go-testutils-toolkit: small helpers for Go tests</title>
+  <meta name="description" content="Go test helpers for self-signed certificates, afero file assertions, faked HTTP responses and opt-in integration tests.">
+  <meta name="theme-color" content="#1f9f74">
+  <link rel="canonical" href="https://go-testutils-toolkit.runetes.dev/">
+  <link rel="icon" href="https://runetes.dev/assets/rune.svg" type="image/svg+xml">
+  <link rel="preload" href="https://runetes.dev/assets/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="https://runetes.dev/assets/fonts.css">
+  <link rel="stylesheet" href="https://runetes.dev/assets/style.css">
+  <link rel="stylesheet" href="https://runetes.dev/assets/docs.css">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="go-testutils-toolkit: small helpers for Go tests">
+  <meta property="og:description" content="Certificates, file assertions, faked HTTP and integration test gating for Go tests.">
+  <meta property="og:url" content="https://go-testutils-toolkit.runetes.dev/">
+  <meta property="og:image" content="https://runetes.dev/assets/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="https://runetes.dev/" aria-label="Runetes home">
+        <img src="https://runetes.dev/assets/rune.svg" alt="" width="24" height="24">
+        Runetes
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="https://runetes.dev/#writing">Writing</a>
+        <a href="https://runetes.dev/#open-source">Open source</a>
+      </nav>
+      <a class="button small" href="https://github.com/runetes/go-testutils-toolkit">GitHub</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="docs-hero">
+      <div class="wrap">
+        <div>
+          <h1>go-testutils-toolkit</h1>
+          <p class="lede">Helpers for the setup that Go tests repeat: TLS certificates, files on an <code>afero</code> filesystem, faked HTTP responses and opt-in integration tests. Assertions follow the <code>testify</code> style.</p>
+          <div class="actions">
+            <a class="button primary" href="#start">Get started</a>
+            <a class="button" href="https://pkg.go.dev/github.com/runetes/go-testutils-toolkit">Go reference</a>
+            <a class="button" href="https://github.com/runetes/go-testutils-toolkit">View the source</a>
+          </div>
+          <p class="origin">A community fork of <a href="https://github.com/adevinta/go-testutils-toolkit">adevinta/go-testutils-toolkit</a>, maintained by Runetes. MIT license.</p>
+        </div>
+        <figure class="terminal">
+          <figcaption>An HTTP client answered without a server</figcaption>
+<pre>client := &amp;http.Client{
+  Transport: testutils.RoundTripperFunc(
+    func(r *http.Request) (*http.Response, error) {
+      return testutils.NewHTTPResponseBuilder().
+        WithStatusCode(http.StatusOK).
+        WithJsonBody(user).
+        Build(), nil
+    },
+  ),
+}</pre>
+        </figure>
+      </div>
+    </section>
+
+    <div class="wrap docs">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#why">Why it exists</a></li>
+          <li><a href="#start">Get started</a></li>
+          <li><a href="#http">Fake HTTP</a></li>
+          <li><a href="#files">Files</a></li>
+          <li><a href="#own">Test your helpers</a></li>
+          <li><a href="#api">API overview</a></li>
+          <li><a href="#limits">Limits</a></li>
+          <li><a href="#contribute">Contribute</a></li>
+        </ol>
+      </nav>
+
+      <article class="doc">
+        <section id="why">
+          <h2>Why it exists</h2>
+          <p>A test of a TLS server needs a certificate. A test of code that reads configuration needs files. A test of an API client needs responses. Each takes a screenful of setup that you copy from the last project. Here each is one call that fails the test if something goes wrong.</p>
+        </section>
+
+        <section id="start">
+          <h2>Get started</h2>
+          <p>You need Go 1.22 or later. There are no tagged releases, so <code>go get</code> records a pseudo-version of the <code>main</code> branch.</p>
+<pre><code><span class="prompt">$ </span>go get github.com/runetes/go-testutils-toolkit@latest</code></pre>
+          <p>The module is <code>github.com/runetes/go-testutils-toolkit</code> and the package name is <code>testutils</code>. This test writes a self-signed certificate, serves TLS with it and calls the server:</p>
+<pre><code>import (
+	"crypto/tls"
+	"crypto/x509"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	testutils "github.com/runetes/go-testutils-toolkit"
+	"github.com/spf13/afero"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestTLSServer(t *testing.T) {
+	fs := afero.NewOsFs()
+	dir := t.TempDir()
+	testutils.NewSelfSignedCertificate(t, fs, dir, "localhost")
+
+	cert, err := tls.LoadX509KeyPair(dir+"/tls.crt", dir+"/tls.key")
+	require.NoError(t, err)
+	srv := httptest.NewUnstartedServer(http.NotFoundHandler())
+	srv.TLS = &amp;tls.Config{Certificates: []tls.Certificate{cert}}
+	srv.StartTLS()
+	defer srv.Close()
+
+	pem, err := afero.ReadFile(fs, dir+"/tls.crt")
+	require.NoError(t, err)
+	pool := x509.NewCertPool()
+	require.True(t, pool.AppendCertsFromPEM(pem))
+	client := &amp;http.Client{Transport: &amp;http.Transport{
+		TLSClientConfig: &amp;tls.Config{
+			RootCAs:    pool,
+			ServerName: "localhost",
+		},
+	}}
+
+	resp, err := client.Get(srv.URL)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+}</code></pre>
+          <p>The key is ECDSA P-521 and the certificate is valid for 180 days, for server authentication. Names go in the DNS field only, so verification by IP address fails. That is why the client sets <code>ServerName</code>. Pass at least one host: with none, the function panics.</p>
+
+          <h3>Integration tests</h3>
+          <p>Put <code>IntegrationTest</code> first in a slow test. It skips unless <code>RUN_INTEGRATION_TESTS</code> is exactly <code>true</code>.</p>
+<pre><code>func TestSlowThing(t *testing.T) {
+	testutils.IntegrationTest(t)
+	testutils.EnsureFileContent(t, afero.NewMemMapFs(), "/a", "b")
+}</code></pre>
+<pre><code><span class="prompt">$ </span>RUN_INTEGRATION_TESTS=true go test ./...</code></pre>
+        </section>
+
+        <section id="http">
+          <h2>Fake HTTP</h2>
+          <p><code>RoundTripperFunc</code> turns a function into an <code>http.RoundTripper</code>, and <code>HTTPResponseBuilder</code> builds what it returns. No port is opened.</p>
+<pre><code>func TestFakeAPI(t *testing.T) {
+	client := &amp;http.Client{Transport: testutils.RoundTripperFunc(
+		func(r *http.Request) (*http.Response, error) {
+			assert.Equal(t, "/users/1", r.URL.Path)
+			return testutils.NewHTTPResponseBuilder().
+				WithTB(t).
+				WithStatusCode(http.StatusOK).
+				WithJsonBody(map[string]string{"name": "jane"}).
+				Build(), nil
+		},
+	)}
+
+	resp, err := client.Get("http://api.example/users/1")
+	require.NoError(t, err)
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"name":"jane"}`, string(body))
+}</code></pre>
+          <p>Build a new response inside the function for each request, because a body can be read once. Set the status code: it stays 0 otherwise. <code>WithJsonBody</code> sets <code>Content-Type</code>, and <code>WithTB</code> reports an encoding error as a test failure. For a plain body, use <code>WithBody(testutils.StringBody("..."))</code>.</p>
+        </section>
+
+        <section id="files">
+          <h2>Files</h2>
+          <p>The file helpers take an <code>afero.Fs</code>, so the same test works in memory or on disk.</p>
+<pre><code>func TestFiles(t *testing.T) {
+	want := afero.NewMemMapFs()
+	got := afero.NewMemMapFs()
+
+	for _, fs := range []afero.Fs{want, got} {
+		testutils.EnsureYAMLFileContent(t, fs, "/etc/app.yaml",
+			map[string]int{"replicas": 2})
+	}
+
+	testutils.RequireFileExists(t, got, "/etc/app.yaml")
+	testutils.AssertFileContents(t, got, "/etc/app.yaml",
+		"replicas: 2\n")
+	testutils.AssertFsFileEquivalent(t, want, got, "/etc/app.yaml")
+}</code></pre>
+          <ul>
+            <li><code>EnsureFileContent</code> and <code>EnsureYAMLFileContent</code> overwrite the file. On a disk filesystem, create the parent directory first.</li>
+            <li>YAML is written with <code>gopkg.in/yaml.v3</code>, which reads <code>yaml</code> struct tags and ignores <code>json</code> tags. Kubernetes API types come out with the wrong field names.</li>
+            <li><code>AssertFsFileEquivalent</code> compares mode, size and content, not timestamps. It also passes when the file is missing from both filesystems.</li>
+          </ul>
+        </section>
+
+        <section id="own">
+          <h2>Test your helpers</h2>
+          <p>If you write assertion helpers, <code>FakeTest</code> records what they report instead of failing your test. It satisfies <code>assert.TestingT</code> and <code>require.TestingT</code>.</p>
+<pre><code>func TestWhatMyHelperReports(t *testing.T) {
+	fake := &amp;testutils.FakeTest{Name: "missing file"}
+
+	ok := testutils.AssertFileExists(fake,
+		afero.NewMemMapFs(), "/nope")
+
+	assert.False(t, ok)
+	assert.Equal(t, "--- FAIL: missing file", fake.String())
+	assert.Len(t, fake.ErrorMessages, 1)
+}</code></pre>
+          <div class="aside"><p><code>FakeTest.FailNow</code> sets <code>Failed</code> and returns. Code after a <code>require</code> call keeps running, unlike with <code>*testing.T</code>, and later errors are not recorded.</p></div>
+        </section>
+
+        <section id="api">
+          <h2>API overview</h2>
+          <div class="table">
+            <table>
+              <thead><tr><th scope="col">Symbol</th><th scope="col">What it does</th></tr></thead>
+              <tbody>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-testutils-toolkit#NewSelfSignedCertificate"><code>NewSelfSignedCertificate</code></a></td><td>Writes <code>tls.crt</code> and <code>tls.key</code> into a folder.</td></tr>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-testutils-toolkit#IntegrationTest"><code>IntegrationTest</code></a></td><td>Skips unless integration tests are enabled.</td></tr>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-testutils-toolkit#RoundTripperFunc"><code>RoundTripperFunc</code></a></td><td>A function used as an HTTP transport.</td></tr>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-testutils-toolkit#HTTPResponseBuilder"><code>HTTPResponseBuilder</code></a></td><td>Builds an <code>*http.Response</code>.</td></tr>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-testutils-toolkit#EnsureFileContent"><code>EnsureFileContent</code></a></td><td>Writes a string to a file.</td></tr>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-testutils-toolkit#EnsureYAMLFileContent"><code>EnsureYAMLFileContent</code></a></td><td>Writes a value as YAML.</td></tr>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-testutils-toolkit#AssertFileExists"><code>AssertFileExists</code></a></td><td>Checks that a path exists. Also <code>RequireFileExists</code>.</td></tr>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-testutils-toolkit#AssertFileContents"><code>AssertFileContents</code></a></td><td>Compares content with a string or bytes. Also <code>RequireFileContents</code>.</td></tr>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-testutils-toolkit#AssertFsFileEquivalent"><code>AssertFsFileEquivalent</code></a></td><td>Compares one path across two filesystems. Also <code>RequireFsFileEquivalent</code>.</td></tr>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-testutils-toolkit#FakeTest"><code>FakeTest</code></a></td><td>A recording stand-in for <code>*testing.T</code>.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>For Kubernetes objects, see the <code>testutils</code> package of <a href="https://github.com/runetes/go-k8s-toolkit">go-k8s-toolkit</a>.</p>
+        </section>
+
+        <section id="limits">
+          <h2>Limits</h2>
+          <ul>
+            <li><code>EnsureFileContent</code> and <code>EnsureYAMLFileContent</code> take <code>*testing.T</code>, so you cannot call them from a benchmark or a fuzz target.</li>
+            <li>The certificate cannot sign other certificates and has no client authentication usage. It is not enough for mutual TLS.</li>
+            <li>The response builder has no method to set headers other than the JSON content type. Set them on the response <code>Build</code> returns, after creating the map if it is nil.</li>
+            <li><code>AssertFileExists</code> passes for directories, and for any stat error other than "does not exist".</li>
+          </ul>
+        </section>
+
+        <section id="contribute">
+          <h2>Develop and contribute</h2>
+<pre><code><span class="prompt">$ </span>git clone https://github.com/runetes/go-testutils-toolkit
+<span class="prompt">$ </span>cd go-testutils-toolkit
+<span class="prompt">$ </span>go test ./...</code></pre>
+          <p>Open a pull request against <code>main</code>. Read the <a href="https://github.com/runetes/go-testutils-toolkit/blob/main/CONTRIBUTING.md">contributing guide</a> first.</p>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div>
+        <img src="https://runetes.dev/assets/rune.svg" alt="" width="32" height="32">
+        <p>Runetes comes from <b>ᚱ</b> Raidho, the rune of the journey, and <i>-netes</i>, for the platforms we ran.</p>
+      </div>
+      <ul>
+        <li><a href="https://runetes.dev/">runetes.dev</a></li>
+        <li><a href="https://github.com/runetes/go-testutils-toolkit/issues">Report an issue</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>
